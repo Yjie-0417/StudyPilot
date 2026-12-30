@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StudyPilot · 学习领航员</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#193d36;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}main{max-width:790px;margin:5vh auto;padding:20px}header,.row,li{display:flex;align-items:center;justify-content:space-between;gap:12px}header{font-weight:800}small{font-weight:400;color:#53736b}section{background:white;padding:clamp(18px,4vw,34px);border-radius:23px;margin-top:20px}h1{font-size:clamp(26px,5vw,36px);margin:0 0 15px}input,button{font:inherit;border-radius:12px;padding:12px;border:1px solid #ccd9d1}input{width:100%;min-width:0}button{background:#15574b;color:white;cursor:pointer;white-space:nowrap;border:none}button:hover{filter:brightness(.9)}.examples button{padding:6px 12px;font-size:14px;background:#edf3ee;color:#24564a;margin:10px 5px 0 0}#plan{background:#123f38;color:white}#plan button{background:#dcf887;color:#163f36}#plan small{color:#b6d8cc}h2{margin:8px 0}ol{list-style:none;padding:0}li{padding:13px 0;border-top:1px solid #ffffff30;overflow-wrap:anywhere}li span{flex:1}li.done{text-decoration:line-through;color:#a6bdb7}b{color:#dcf887}progress{width:100%;accent-color:#c9ed65}#plan .alt{background:#326359;color:white}#goal{overflow-wrap:anywhere}@media(max-width:520px){.row{flex-wrap:wrap}form button{width:100%}main{margin:0 auto;padding:12px}}
+</style>
+<main>
+<header>◈　StudyPilot <small>学习领航员 · 离线版</small></header>
+<section>
+<h1>今天想完成什么？</h1>
+<form class="row" id="form"><input id="task" aria-label="学习目标与时长" required maxlength="90" value="用30分钟复习信息导论"><button>生成计划 →</button></form>
+<div class="examples"><button>45分钟写实验报告</button><button>1小时练习 Python</button><button>20分钟背英语单词</button></div>
+<small>支持 5–240 分钟，未填写时长时默认 30 分钟。</small>
+<div role="alert" id="error"></div>
+</section>
+<section id="plan" aria-live="polite">
+<div class="row"><small id="kind"></small><b id="count"></b></div>
+<h2 id="goal"></h2><progress id="bar" max="4" value="0"></progress>
+<ol id="steps"></ol><p id="tip"></p>
+<div class="row"><button id="next">完成这一步 ✓</button><button id="help" class="alt">卡住了</button></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const rules=[
+ [/报告|论文|作文|写作/,'写作',['确定读者和核心问题','列出三个小标题及论据','按提纲完成初稿','检查引用、错字和格式'],'先写一句最想说明的结论，再补一个例子。'],
+ [/编程|代码|python|java|程序/i,'编程',['明确输入和预期输出','写出解题步骤','实现并运行最小示例','用边界输入测试并修正'],'把输入缩小到一个数据，手算答案，再逐行对照。'],
+ [/单词|词汇|背诵/,'记忆',['挑出陌生词并分组','朗读词义，联想例句','遮住释义进行回忆','重新测试答错的词'],'只选三个易错词，各造一个短句，再遮住答案复述。'],
+ [/.*/,'复习',['列出三个关键问题','阅读资料，标记核心概念','合上资料，尝试独立回答','核对答案并记录薄弱点'],'挑一个最难的概念，用生活中的例子解释给同学听。']
+];
+function decide(raw){
+ const m=raw.match(/(\d+(?:\.\d+)?)\s*(小时|分钟|分|min|h)(?:\s*(\d+)\s*分(?:钟)?)?/i);
+ const total=m?Math.round(+m[1]*(/小时|h/i.test(m[2])?60:1)+Number(m[3]||0)):30;
+ const goal=raw.replace(m?.[0]||'','').replace(/^\s*(请帮我|我想|用|花|在)\s*/,'').trim();
+ if(!goal||total<5||total>240||/-\s*\d+\s*(分钟|分|小时|h|min)/i.test(raw))throw Error('请写明任务，并将时长设为 5–240 分钟。');
+ const [,kind,steps,hint]=rules.find(r=>r[0].test(goal));
+ const times=[.15,.25,.4].map(w=>1+Math.floor((total-4)*w));
+ times.push(total-times.reduce((a,b)=>a+b));
+ return {goal,kind,steps,hint,times,total,i:0,stuck:false};
+}
+let state;
+function render(){
+ const {goal,kind,steps,hint,times,total,i,stuck}=state;
+ $('kind').textContent=kind+'计划 · '+total+' 分钟';
+ $('goal').textContent=goal;
+ $('count').textContent='已完成 '+i+' / 4';
+ $('bar').value=i;
+ $('steps').replaceChildren(...steps.map((s,j)=>{
+ const li=document.createElement('li'),label=document.createElement('span');
+ li.className=j<i?'done':'';
+ label.textContent=(j<i?'✓ ':j===i?'▶ ':'0'+(j+1)+'　')+s;
+ li.append(label,times[j]+' 分钟');return li;
+ }));
+ $('tip').textContent=i===4?'全部完成！试着用一句话总结今天的收获。':stuck?hint+' 本步从后续任务调入 '+state.added+' 分钟，总时长不变。':'下一步：'+steps[i]+'。剩余计划时间 '+times.slice(i).reduce((a,b)=>a+b,0)+' 分钟。';
+ $('next').textContent=i===4?'再来一轮':'完成这一步 ✓';
+ $('help').hidden=i===4||stuck||times[i]<1;
+ try{localStorage.setItem('pilot1',JSON.stringify(state))}catch{}
+}
+function start(){
+ try{state=decide($('task').value);$('error').textContent='';render()}catch(e){$('error').textContent=e.message}
+}
+$('form').onsubmit=e=>{e.preventDefault();start()};
+document.querySelectorAll('.examples button').forEach(b=>b.onclick=()=>{$('task').value=b.textContent;start()});
+$('next').onclick=()=>{state.i=(state.i+1)%5;state.stuck=false;render()};
+$('help').onclick=()=>{
+ const s=state;
+ let added=0;
+ for(let j=3;j>s.i&&added<2;j--){
+ const take=Math.min(2-added,s.times[j]-1);s.times[j]-=take;s.times[s.i]+=take;added+=take;
+ }
+ s.added=added;s.stuck=true;render();
+};
+try{state=JSON.parse(localStorage.getItem('pilot1'))}catch{}
+if(state){$('task').value=state.total+'分钟'+state.goal;render()}else start();
+</script>
+</html>
+
